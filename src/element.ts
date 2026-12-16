@@ -1,6 +1,6 @@
 import { ElementChildren, ElementProps, SvgElementProps } from "./ElementProps";
 import { SignalsController } from "./SignalController";
-import { RefernceObject } from "./ElementProps";
+import { ReferenceObject } from "./ElementProps";
 import { animateElement } from "./animate";
 const EFFECT_TAG = "amodx-elm-effect-hook";
 export class EffectElement extends HTMLElement {
@@ -18,10 +18,13 @@ export class EffectElement extends HTMLElement {
 
   disconnectedCallback() {
     if (!this._didMount) return;
+    //the parent's children were cleared but the parent is still in the document, keep tracking it
     if (this._parent?.isConnected) {
       this._parent.append(this);
       return;
     }
+    //allow mount to run again if the element is inserted again (e.g. moved in the DOM)
+    this._didMount = false;
     this._unmount?.();
   }
 }
@@ -61,10 +64,10 @@ function ensureEffectElementRegistered(targetWindow?: Window | null) {
     console.warn(`Could not set up useEffect for @amodx/elm`, error);
   }
 }
-export function useRef<Refernce = any>(
-  current: Refernce | null = null
-): RefernceObject<Refernce> {
-  const ref: RefernceObject<Refernce> = { current };
+export function useRef<Reference = any>(
+  current: Reference | null = null
+): ReferenceObject<Reference> {
+  const ref: ReferenceObject<Reference> = { current };
   return ref;
 }
 
@@ -127,8 +130,10 @@ function findChild(
     const current = stack.pop()!;
     if (matchesQuery(current, query)) return current;
     if (current === stopElement) break;
-    for (const child of Array.from(current.children) as HTMLElement[]) {
-      stack.push(child);
+    //push in reverse so the first child is visited first (document order)
+    const children = current.children;
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push(children[i] as HTMLElement);
     }
   }
   return null;
@@ -144,7 +149,7 @@ function processQueryString(queryString: string) {
       continue;
     }
     if (firstChar == ".") {
-      query.classes = [];
+      query.classes ??= [];
       for (const classToken of token.split(".")) {
         if (!classToken) continue;
         query.classes.push(classToken);
@@ -152,15 +157,20 @@ function processQueryString(queryString: string) {
       continue;
     }
     if (token.includes("=")) {
+      query.attributes ??= {};
       for (const attributeToken of token.split(",")) {
-        query.attributes = {};
-        const [key, value] = attributeToken.split("=");
-        if (!key || !value) continue;
+        const split = attributeToken.indexOf("=");
+        if (split <= 0) continue;
+        const key = attributeToken.substring(0, split);
+        //values may contain "="
+        const value = attributeToken.substring(split + 1);
+        if (!value) continue;
         query.attributes[key] = value;
       }
       continue;
     }
-    query.classes = [token];
+    query.classes ??= [];
+    query.classes.push(token);
   }
   return query;
 }
@@ -207,6 +217,13 @@ function appendChildren(
   el: Element | DocumentFragment,
   children: ElementChildren
 ) {
+  if (
+    children === null ||
+    children === undefined ||
+    children === false ||
+    (Array.isArray(children) && children.length === 0)
+  )
+    return;
   const tempFrag = document.createDocumentFragment();
   processChildren(children, tempFrag);
   el.appendChild(tempFrag);
@@ -216,7 +233,10 @@ function applyProps<Tag extends keyof HTMLElementTagNameMap>(
   props: ElementProps<Tag>,
   el: HTMLElementTagNameMap[Tag]
 ) {
+  const isSVG = typeof SVGElement !== "undefined" && el instanceof SVGElement;
   for (const key in props) {
+    //handled separately, don't copy them onto the element
+    if (key === "ref" || key === "signal" || key === "hooks") continue;
     const value = props[key as keyof ElementProps<Tag>];
     if (key in el) {
       const isObject = typeof value === "object" && value !== null;
@@ -234,7 +254,23 @@ function applyProps<Tag extends keyof HTMLElementTagNameMap>(
       }
       if (key == "style" && isObject) {
         for (const key in value) {
+          //custom properties can only be set with setProperty
+          if (key.startsWith("--")) {
+            el.style.setProperty(key, String(value[key]));
+            continue;
+          }
           el.style[key as any] = String(value[key]);
+        }
+        continue;
+      }
+
+      if (isSVG && (typeof value === "string" || typeof value === "number")) {
+        //most SVG properties (width, viewBox, x, className...) are read only animated values
+        //and throw when assigned, those must be set as attributes
+        try {
+          (el as any)[key] = value;
+        } catch {
+          el.setAttribute(key === "className" ? "class" : key, String(value));
         }
         continue;
       }
@@ -418,7 +454,8 @@ export function html(
 ): HTMLElement {
   const template = document.createElement("template");
   template.innerHTML = htmlString.trim();
-  const el = template.content.firstChild as HTMLElement;
+  const el = (template.content.firstElementChild ??
+    template.content.firstChild) as HTMLElement;
   applyAndProcess(el, props, children);
   return el;
 }

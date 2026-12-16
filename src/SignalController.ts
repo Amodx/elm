@@ -84,11 +84,13 @@ export class SignalsController {
       map.set(elm, [signal.update]);
     }
   }
+  //snapshot first: updates that create new elements with the same signal would otherwise
+  //be picked up by the running iteration (running again, or looping forever)
   static run(props: any) {
     const elements = this.map.get(props);
     if (!elements) return false;
-    for (const [key, functions] of elements) {
-      for (const func of functions) {
+    for (const [key, functions] of [...elements]) {
+      for (const func of [...functions]) {
         func(key, props);
       }
     }
@@ -97,8 +99,8 @@ export class SignalsController {
   static async runAsync(props: any) {
     const elements = this.map.get(props);
     if (!elements) return false;
-    for (const [key, functions] of elements) {
-      for (const func of functions) {
+    for (const [key, functions] of [...elements]) {
+      for (const func of [...functions]) {
         await func(key, props);
       }
     }

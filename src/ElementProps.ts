@@ -40,12 +40,12 @@ export type SignalData<Tag extends keyof HTMLElementTagNameMap> = {
   origin: any;
   update: (elm: HTMLElementTagNameMap[Tag], signalProps: any) => void;
 };
-export type RefernceObject<Refernce = any> = {
-  current: Refernce | null;
+export type ReferenceObject<Reference = any> = {
+  current: Reference | null;
 };
 
 export type ElmObjRefData = {
-  ref?: RefernceObject;
+  ref?: ReferenceObject;
 };
 
 type Child =
@@ -68,7 +68,7 @@ type ElementAssignablePropsMap = {
 
 export type ElementProps<Tag extends keyof HTMLElementTagNameMap> = ProperOmit<
   ElementAssignablePropsMap[Tag] & {
-    ref?: RefernceObject<HTMLElementTagNameMap[Tag]>;
+    ref?: ReferenceObject<HTMLElementTagNameMap[Tag]>;
     signal?: SignalData<Tag> | SignalData<Tag>[];
     hooks?: {
       beforeRender?: () => void;
@@ -97,7 +97,7 @@ type SVGAssignablePropsMap = {
 export type SvgElementProps<Tag extends keyof SVGElementTagNameMap> =
   ProperOmit<
     SVGAssignablePropsMap[Tag] & {
-      ref?: RefernceObject<SVGElementTagNameMap[Tag]>;
+      ref?: ReferenceObject<SVGElementTagNameMap[Tag]>;
       signal?: SvgSignalData<Tag> | SvgSignalData<Tag>[];
       hooks?: {
         beforeRender?: () => void;

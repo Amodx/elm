@@ -10,7 +10,8 @@ export class Signal<T = any> {
   set value(newValue: T) {
     let oldValue = this._value;
     this._value = newValue;
-    if (oldValue != newValue) {
+    //strict check: loose equality treated e.g. 0 -> "" or null -> undefined as no change
+    if (!Object.is(oldValue, newValue)) {
       this.broadcast();
     }
   }
@@ -33,7 +34,7 @@ export class Signal<T = any> {
   }
 
   broadcastAsync() {
-    SignalsController.runAsync(this._origin);
+    return SignalsController.runAsync(this._origin);
   }
 
   add<Tag extends keyof HTMLElementTagNameMap>(

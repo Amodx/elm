@@ -32,9 +32,11 @@ const animateObject = {
 
 export const animate = Object.assign(
   (element: HTMLElement, keyframes: KeyFrames, options?: Options) => {
-    return new Promise((resolve) => {
-      element.animate(keyframes, options).onfinish = () => resolve(true);
-    });
+    //resolves false if the animation is cancelled (instead of never resolving)
+    return element.animate(keyframes, options).finished.then(
+      () => true,
+      () => false
+    );
   },
   animateObject
 );
